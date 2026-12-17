@@ -41,7 +41,7 @@ Das Projekt untersucht den Zusammenhang zwischen **regionaler Wirtschaftskraft &
 | Env-Vorlage | [.env.example](./.env.example) | ✅ Abgeschlossen | `DATABASE_URL`-Platzhalterzeile eingetragen |
 | AI-Protokoll | [docs/AI_USAGE.md](./docs/AI_USAGE.md) | ✅ Angelegt (laufend) | Initial-Setup (`main` mit Gemini Argon) & Roadmap-Review dokumentiert |
 | BFS-Gemeinde-Loader | [src/load_bfs.py](./src/load_bfs.py) | ✅ Abgeschlossen | Alle 2'110 Gemeinden inkl. PLZ, WGS84-Koordinaten, Jugendanteil, Medianeinkommen, Steuerkraft-Index & Sprachregionen geladen |
-| Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | 🔄 In Arbeit | Tasks 3.1–3.4 (HTTP-Client/Cache, 22 Klubs, 816 Spieler inkl. Nachwuchsstatus & validiertes BFS-Mapping) abgeschlossen; 3.5 offen |
+| Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | ✅ Abgeschlossen | Tasks 3.1–3.5 abgeschlossen: 22 Klubs (12 SL, 10 CL) & 816 Spieler idempotent in Neon PostgreSQL geladen |
 | Notebook 1: Integration & EDA | [notebooks/01_integration_eda.ipynb](./notebooks/01_integration_eda.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Notebook 2: Statistik & Clustering | [notebooks/02_statistics_clustering.ipynb](./notebooks/02_statistics_clustering.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Notebook 3: Modeling | [notebooks/03_modeling.ipynb](./notebooks/03_modeling.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
@@ -260,7 +260,7 @@ Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super 
     - `'FC Stade Nyonnais'`: `{"stadium_city": "Nyon", "postal_code": "1260", "bfs_id": 5724}`
     - `'FC Rapperswil-Jona'`: `{"stadium_city": "Rapperswil-Jona", "postal_code": "8640", "bfs_id": 3340}`
     - Alle übrigen Schweizer Klubs über exakten Match auf `municipalities.municipality_name` / `postal_code` auflösen und vor dem DB-Insert prüfen, dass die gefundene `bfs_id` tatsächlich in `municipalities` existiert!
-- [ ] **3.5 Idempotenter Datenbank-Upsert**
+- [x] **3.5 Idempotenter Datenbank-Upsert**
   - Innerhalb einer Transaktion (`with engine.begin() as conn:`):
     1. `INSERT INTO clubs (...) VALUES (...) ON CONFLICT (club_name) DO UPDATE SET ... RETURNING club_id;`
     2. `DELETE FROM players WHERE club_id = :club_id;`

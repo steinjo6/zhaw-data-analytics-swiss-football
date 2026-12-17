@@ -777,6 +777,108 @@ def resolve_club_location(
     return location
 
 
+def upsert_clubs_and_players(
+    engine: Engine,
+    club_squads: list[tuple[dict, list[dict]]],
+) -> dict:
+    """Schreibt Klubs und deren Spieler transaktional und idempotent nach PostgreSQL."""
+    upsert_club_sql = text(
+        """
+        INSERT INTO public.clubs (
+            club_name, league, season, stadium_city, postal_code, bfs_id,
+            points, league_rank, total_market_value_eur, academy_share_pct, avg_age
+        )
+        VALUES (
+            :club_name, :league, :season, :stadium_city, :postal_code, :bfs_id,
+            :points, :league_rank, :total_market_value_eur, :academy_share_pct, :avg_age
+        )
+        ON CONFLICT (club_name) DO UPDATE SET
+            league = EXCLUDED.league,
+            season = EXCLUDED.season,
+            stadium_city = EXCLUDED.stadium_city,
+            postal_code = EXCLUDED.postal_code,
+            bfs_id = EXCLUDED.bfs_id,
+            points = EXCLUDED.points,
+            league_rank = EXCLUDED.league_rank,
+            total_market_value_eur = EXCLUDED.total_market_value_eur,
+            academy_share_pct = EXCLUDED.academy_share_pct,
+            avg_age = EXCLUDED.avg_age
+        RETURNING club_id;
+        """
+    )
+    delete_players_sql = text("DELETE FROM public.players WHERE club_id = :club_id;")
+    insert_player_sql = text(
+        """
+        INSERT INTO public.players (
+            club_id, player_name, age, position, nationality,
+            market_value_eur, is_academy_product, contract_until
+        )
+        VALUES (
+            :club_id, :player_name, :age, :position, :nationality,
+            :market_value_eur, :is_academy_product, :contract_until
+        );
+        """
+    )
+
+    with engine.begin() as conn:
+        for club, players in club_squads:
+            club_id = conn.execute(
+                upsert_club_sql,
+                {
+                    "club_name": club["club_name"],
+                    "league": club["league"],
+                    "season": club["season"],
+                    "stadium_city": club["stadium_city"],
+                    "postal_code": club["postal_code"],
+                    "bfs_id": club["bfs_id"],
+                    "points": club["points"],
+                    "league_rank": club["league_rank"],
+                    "total_market_value_eur": club["total_market_value_eur"],
+                    "academy_share_pct": club["academy_share_pct"],
+                    "avg_age": club["avg_age"],
+                },
+            ).scalar_one()
+
+            conn.execute(delete_players_sql, {"club_id": club_id})
+            if players:
+                player_rows = [
+                    {
+                        "club_id": club_id,
+                        "player_name": p["player_name"],
+                        "age": p["age"],
+                        "position": p["position"],
+                        "nationality": p["nationality"],
+                        "market_value_eur": p["market_value_eur"],
+                        "is_academy_product": p["is_academy_product"],
+                        "contract_until": p["contract_until"],
+                    }
+                    for p in players
+                ]
+                conn.execute(insert_player_sql, player_rows)
+
+        league_counts = conn.execute(
+            text(
+                "SELECT league, COUNT(*) AS cnt "
+                "FROM public.clubs GROUP BY league ORDER BY league;"
+            )
+        ).mappings().all()
+        total_clubs = conn.execute(text("SELECT COUNT(*) FROM public.clubs;")).scalar_one()
+        total_players = conn.execute(text("SELECT COUNT(*) FROM public.players;")).scalar_one()
+        null_bfs_clubs = [
+            row["club_name"]
+            for row in conn.execute(
+                text("SELECT club_name FROM public.clubs WHERE bfs_id IS NULL ORDER BY club_name;")
+            ).mappings().all()
+        ]
+
+    return {
+        "league_counts": {row["league"]: int(row["cnt"]) for row in league_counts},
+        "total_clubs": int(total_clubs),
+        "total_players": int(total_players),
+        "null_bfs_clubs": null_bfs_clubs,
+    }
+
+
 def run_parser_self_tests() -> None:
     """Unit-Selbsttests für Marktwert-, Datums-, Positions-, Nachwuchs- und BFS-Parser."""
     assert parse_market_value_eur("1,50 Mio. €") == 1_500_000.0
@@ -869,7 +971,7 @@ def main() -> None:
     municipality_lookup = load_municipality_lookup(engine)
     session = create_tm_session()
     clubs = fetch_all_clubs(session=session, refresh=args.refresh)
-    total_players = 0
+    club_squads: list[tuple[dict, list[dict]]] = []
 
     for club in clubs:
         resolve_club_location(
@@ -879,7 +981,7 @@ def main() -> None:
             refresh=args.refresh,
         )
         players = fetch_club_squad(club, session=session, refresh=args.refresh)
-        total_players += len(players)
+        club_squads.append((club, players))
         mv_mio = (club["total_market_value_eur"] or 0.0) / 1_000_000.0
         print(
             f"  - [{club['league']}] #{club['league_rank']:>2} "
@@ -889,10 +991,14 @@ def main() -> None:
             f"Academy={club['academy_share_pct']:5.1f}%"
         )
 
-    null_bfs = [c["club_name"] for c in clubs if c["bfs_id"] is None]
+    summary = upsert_clubs_and_players(engine, club_squads)
+    league_summary = ", ".join(
+        f"{league}: {cnt}" for league, cnt in summary["league_counts"].items()
+    )
     print(
-        f"Gesamt: {len(clubs)} Klubs, {total_players} Spieler geparst | "
-        f"bfs_id IS NULL: {len(null_bfs)} ({null_bfs})"
+        f"DB-Upsert abgeschlossen: {summary['total_clubs']} Klubs ({league_summary}), "
+        f"{summary['total_players']} Spieler | "
+        f"bfs_id IS NULL: {len(summary['null_bfs_clubs'])} ({summary['null_bfs_clubs']})"
     )
 
 
