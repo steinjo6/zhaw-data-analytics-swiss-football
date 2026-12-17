@@ -41,7 +41,7 @@ Das Projekt untersucht den Zusammenhang zwischen **regionaler Wirtschaftskraft &
 | Env-Vorlage | [.env.example](./.env.example) | ✅ Abgeschlossen | `DATABASE_URL`-Platzhalterzeile eingetragen |
 | AI-Protokoll | [docs/AI_USAGE.md](./docs/AI_USAGE.md) | ✅ Angelegt (laufend) | Initial-Setup (`main` mit Gemini Argon) & Roadmap-Review dokumentiert |
 | BFS-Gemeinde-Loader | [src/load_bfs.py](./src/load_bfs.py) | ✅ Abgeschlossen | Alle 2'110 Gemeinden inkl. PLZ, WGS84-Koordinaten, Jugendanteil, Medianeinkommen, Steuerkraft-Index & Sprachregionen geladen |
-| Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | 🔄 In Arbeit | Task 3.1 (HTTP-Client & HTML-Cache) abgeschlossen; 3.2–3.5 offen |
+| Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | 🔄 In Arbeit | Tasks 3.1–3.2 (HTTP-Client/Cache & Liga-Tabellen für alle 22 Klubs) abgeschlossen; 3.3–3.5 offen |
 | Notebook 1: Integration & EDA | [notebooks/01_integration_eda.ipynb](./notebooks/01_integration_eda.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Notebook 2: Statistik & Clustering | [notebooks/02_statistics_clustering.ipynb](./notebooks/02_statistics_clustering.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Notebook 3: Modeling | [notebooks/03_modeling.ipynb](./notebooks/03_modeling.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
@@ -212,12 +212,12 @@ Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super 
   - Lokaler Dateicache in `data/raw/tm_cache/<hash_or_slug>.html`:
     - Wenn Cache-Datei existiert und `--refresh` nicht gesetzt ist → aus lokalem Cache lesen (schont Transfermarkt-Server und beschleunigt Debugging massiv!).
     - Bei echtem Netzwerk-Request zwingend `time.sleep(random.uniform(2.5, 4.5))` einhalten.
-- [ ] **3.2 Liga-Übersicht & aktuelle Tabelle parsen (`clubs`)**
+- [x] **3.2 Liga-Übersicht & aktuelle Tabelle parsen (`clubs`)**
   - **URLs je Liga (`saison_id=2025`):**
     - Super League Startseite: `https://www.transfermarkt.ch/super-league/startseite/wettbewerb/C1/plus/?saison_id=2025`
     - Super League Tabelle: `https://www.transfermarkt.ch/super-league/tabelle/wettbewerb/C1/saison_id/2025`
-    - Challenge League Startseite: `https://www.transfermarkt.ch/challenge-league/startseite/wettbewerb/CH2/plus/?saison_id=2025`
-    - Challenge League Tabelle: `https://www.transfermarkt.ch/challenge-league/tabelle/wettbewerb/CH2/saison_id/2025`
+    - Challenge League Startseite: `https://www.transfermarkt.ch/challenge-league/startseite/wettbewerb/C2/plus/?saison_id=2025`
+    - Challenge League Tabelle: `https://www.transfermarkt.ch/challenge-league/tabelle/wettbewerb/C2/saison_id/2025`
   - **Extrahierte Felder pro Klub:**
     - `club_name` (kanonischer Vereinsname + Transfermarkt-`verein_id`)
     - `league` (`'Super League'` oder `'Challenge League'`)

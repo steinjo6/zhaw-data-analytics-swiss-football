@@ -5,6 +5,7 @@ import re
 import time
 from pathlib import Path
 
+from bs4 import BeautifulSoup
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -30,15 +31,17 @@ LEAGUE_URLS: dict[str, dict[str, str]] = {
     },
     "Challenge League": {
         "startseite": (
-            "https://www.transfermarkt.ch/challenge-league/startseite/wettbewerb/CH2/plus/"
+            "https://www.transfermarkt.ch/challenge-league/startseite/wettbewerb/C2/plus/"
             f"?saison_id={TARGET_SEASON_ID}"
         ),
         "tabelle": (
-            "https://www.transfermarkt.ch/challenge-league/tabelle/wettbewerb/CH2/"
+            "https://www.transfermarkt.ch/challenge-league/tabelle/wettbewerb/C2/"
             f"saison_id/{TARGET_SEASON_ID}"
         ),
     },
 }
+
+VEREIN_HREF_RE = re.compile(r"/([^/]+)/[^/]+/verein/(\d+)")
 
 
 def create_tm_session() -> requests.Session:
@@ -106,6 +109,169 @@ def fetch_html(
     return html
 
 
+def parse_league_startseite(
+    html: str, league: str, season: str = SEASON_LABEL
+) -> list[dict]:
+    """Extrahiert `club_name`, `verein_id` und `slug` aus der Liga-Startseite."""
+    soup = BeautifulSoup(html, "lxml")
+    overview_table = soup.select_one("div#yw1 table.items") or soup.select_one("table.items")
+    if overview_table is None:
+        raise ValueError(f"Keine Vereinstabelle auf Startseite für {league} gefunden.")
+
+    clubs: list[dict] = []
+    seen_ids: set[int] = set()
+
+    for row in overview_table.select("tbody > tr"):
+        club_link = None
+        for link in row.select('a[href*="/startseite/verein/"]'):
+            if link.get_text(strip=True):
+                club_link = link
+                break
+        if club_link is None:
+            continue
+
+        match = VEREIN_HREF_RE.search(club_link.get("href", ""))
+        if not match:
+            continue
+        slug, verein_id_str = match.groups()
+        verein_id = int(verein_id_str)
+        if verein_id in seen_ids:
+            continue
+        seen_ids.add(verein_id)
+
+        # Falls der Kader-Link einen präziseren Slug trägt (z. B. neuchatel-xamax-fcs), bevorzugen
+        kader_link = row.select_one(f'a[href*="/kader/verein/{verein_id}"]')
+        if kader_link:
+            kader_match = VEREIN_HREF_RE.search(kader_link.get("href", ""))
+            if kader_match:
+                slug = kader_match.group(1)
+
+        clubs.append(
+            {
+                "verein_id": verein_id,
+                "slug": slug,
+                "club_name": club_link.get_text(" ", strip=True),
+                "league": league,
+                "season": season,
+            }
+        )
+
+    if not clubs:
+        raise ValueError(f"Keine Klubs aus Startseite für {league} extrahiert.")
+    return clubs
+
+
+def parse_league_table(html: str) -> dict[int, dict[str, int]]:
+    """Extrahiert `league_rank` und `points` pro `verein_id` aus einer Liga-Tabelle.
+
+    Unterstützt sowohl einteilige Tabellen (Challenge League) als auch zweigeteilte
+    Tabellen mit Meister- und Abstiegsrunde (Super League), indem der Rang-Offset
+    aufeinanderfolgender Tabellen addiert wird.
+    """
+    soup = BeautifulSoup(html, "lxml")
+    standings: dict[int, dict[str, int]] = {}
+    rank_offset = 0
+
+    for table in soup.select("table.items"):
+        table_entries: list[tuple[int, int, int]] = []
+        for row in table.select("tbody > tr"):
+            cells = row.select("td")
+            if len(cells) < 3:
+                continue
+
+            rank_text = cells[0].get_text(strip=True)
+            points_text = cells[-1].get_text(strip=True)
+            if not rank_text.isdigit() or not points_text.lstrip("-").isdigit():
+                continue
+
+            verein_id = None
+            for link in row.select('a[href*="/verein/"]'):
+                match = VEREIN_HREF_RE.search(link.get("href", ""))
+                if match:
+                    verein_id = int(match.group(2))
+                    break
+            if verein_id is None:
+                continue
+
+            local_rank = int(rank_text)
+            points = int(points_text)
+            table_entries.append((verein_id, local_rank, points))
+
+        if not table_entries:
+            continue
+
+        for verein_id, local_rank, points in table_entries:
+            standings[verein_id] = {
+                "league_rank": rank_offset + local_rank,
+                "points": points,
+            }
+        rank_offset += len(table_entries)
+
+    if not standings:
+        raise ValueError("Keine Tabellenzeilen aus der Liga-Tabelle extrahiert.")
+    return standings
+
+
+def fetch_league_clubs(
+    league: str,
+    session: requests.Session | None = None,
+    refresh: bool = False,
+    cache_dir: Path = CACHE_DIR,
+) -> list[dict]:
+    """Lädt und kombiniert Startseite sowie Tabelle einer Liga."""
+    if league not in LEAGUE_URLS:
+        raise ValueError(f"Unbekannte Liga: {league}")
+
+    active_session = session or create_tm_session()
+    start_html = fetch_html(
+        LEAGUE_URLS[league]["startseite"],
+        session=active_session,
+        refresh=refresh,
+        cache_dir=cache_dir,
+    )
+    table_html = fetch_html(
+        LEAGUE_URLS[league]["tabelle"],
+        session=active_session,
+        refresh=refresh,
+        cache_dir=cache_dir,
+    )
+
+    clubs = parse_league_startseite(start_html, league=league)
+    standings = parse_league_table(table_html)
+
+    missing = [c["club_name"] for c in clubs if c["verein_id"] not in standings]
+    if missing:
+        raise ValueError(f"Tabellenplatzierung fehlt für {league}: {missing}")
+
+    for club in clubs:
+        stats = standings[club["verein_id"]]
+        club["league_rank"] = stats["league_rank"]
+        club["points"] = stats["points"]
+
+    clubs.sort(key=lambda c: c["league_rank"])
+    return clubs
+
+
+def fetch_all_clubs(
+    session: requests.Session | None = None,
+    refresh: bool = False,
+    cache_dir: Path = CACHE_DIR,
+) -> list[dict]:
+    """Lädt alle Klubs der Super League und Challenge League."""
+    active_session = session or create_tm_session()
+    all_clubs: list[dict] = []
+    for league in LEAGUE_URLS:
+        all_clubs.extend(
+            fetch_league_clubs(
+                league,
+                session=active_session,
+                refresh=refresh,
+                cache_dir=cache_dir,
+            )
+        )
+    return all_clubs
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Transfermarkt-Scraper für Schweizer Profiklubs und Kader."
@@ -121,16 +287,15 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     session = create_tm_session()
-    sample_url = LEAGUE_URLS["Super League"]["startseite"]
-    cache_file = cache_path_for_url(sample_url)
-    from_cache = not args.refresh and cache_file.exists() and cache_file.stat().st_size > 0
+    clubs = fetch_all_clubs(session=session, refresh=args.refresh)
 
-    html = fetch_html(sample_url, session=session, refresh=args.refresh)
-    source = "Cache" if from_cache else "HTTP"
-    print(
-        f"[{source}] {len(html)} Zeichen geladen für {sample_url} "
-        f"(Cache-Datei: {cache_file.relative_to(BASE_DIR)})"
-    )
+    print(f"Geladene Klubs ({SEASON_LABEL}): {len(clubs)}")
+    for club in clubs:
+        print(
+            f"  - [{club['league']}] #{club['league_rank']:>2} "
+            f"{club['club_name']} (verein_id={club['verein_id']}, "
+            f"points={club['points']}, slug={club['slug']})"
+        )
 
 
 if __name__ == "__main__":
