@@ -41,7 +41,7 @@ Das Projekt untersucht den Zusammenhang zwischen **regionaler Wirtschaftskraft &
 | Env-Vorlage | [.env.example](./.env.example) | ✅ Abgeschlossen | `DATABASE_URL`-Platzhalterzeile eingetragen |
 | AI-Protokoll | [docs/AI_USAGE.md](./docs/AI_USAGE.md) | ✅ Angelegt (laufend) | Initial-Setup (`main` mit Gemini Argon) & Roadmap-Review dokumentiert |
 | BFS-Gemeinde-Loader | [src/load_bfs.py](./src/load_bfs.py) | ✅ Abgeschlossen | Alle 2'110 Gemeinden inkl. PLZ, WGS84-Koordinaten, Jugendanteil, Medianeinkommen, Steuerkraft-Index & Sprachregionen geladen |
-| Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | ⬜ Offen | Datei existiert, aktuell leer (0 Zeilen) |
+| Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | ✅ Abgeschlossen | Tasks 3.1–3.5 abgeschlossen: 22 Klubs (12 SL, 10 CL) & 816 Spieler idempotent in Neon PostgreSQL geladen |
 | Notebook 1: Integration & EDA | [notebooks/01_integration_eda.ipynb](./notebooks/01_integration_eda.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Notebook 2: Statistik & Clustering | [notebooks/02_statistics_clustering.ipynb](./notebooks/02_statistics_clustering.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Notebook 3: Modeling | [notebooks/03_modeling.ipynb](./notebooks/03_modeling.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
@@ -207,23 +207,23 @@ Aktuell setzt [src/load_bfs.py](./src/load_bfs.py) folgende 6 Spalten auf `None`
 
 Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super League** (`C1`) und **Challenge League** (`CH2`) für die Saison `2025/26` (bzw. per Konstante `TARGET_SEASON_ID = "2025"` / `SEASON_LABEL = "2025/26"` konfigurierbar).
 
-- [ ] **3.1 Robuster HTTP-Client mit lokalem HTML-Cache**
+- [x] **3.1 Robuster HTTP-Client mit lokalem HTML-Cache**
   - `requests.Session` mit realistischem Desktop-Header (`User-Agent`, `Accept-Language: de-CH,de;q=0.9`), `timeout=20`, `urllib3.util.retry.Retry` (3 Retries mit Backoff bei `429, 500, 502, 503, 504`).
   - Lokaler Dateicache in `data/raw/tm_cache/<hash_or_slug>.html`:
     - Wenn Cache-Datei existiert und `--refresh` nicht gesetzt ist → aus lokalem Cache lesen (schont Transfermarkt-Server und beschleunigt Debugging massiv!).
     - Bei echtem Netzwerk-Request zwingend `time.sleep(random.uniform(2.5, 4.5))` einhalten.
-- [ ] **3.2 Liga-Übersicht & aktuelle Tabelle parsen (`clubs`)**
+- [x] **3.2 Liga-Übersicht & aktuelle Tabelle parsen (`clubs`)**
   - **URLs je Liga (`saison_id=2025`):**
     - Super League Startseite: `https://www.transfermarkt.ch/super-league/startseite/wettbewerb/C1/plus/?saison_id=2025`
     - Super League Tabelle: `https://www.transfermarkt.ch/super-league/tabelle/wettbewerb/C1/saison_id/2025`
-    - Challenge League Startseite: `https://www.transfermarkt.ch/challenge-league/startseite/wettbewerb/CH2/plus/?saison_id=2025`
-    - Challenge League Tabelle: `https://www.transfermarkt.ch/challenge-league/tabelle/wettbewerb/CH2/saison_id/2025`
+    - Challenge League Startseite: `https://www.transfermarkt.ch/challenge-league/startseite/wettbewerb/C2/plus/?saison_id=2025`
+    - Challenge League Tabelle: `https://www.transfermarkt.ch/challenge-league/tabelle/wettbewerb/C2/saison_id/2025`
   - **Extrahierte Felder pro Klub:**
     - `club_name` (kanonischer Vereinsname + Transfermarkt-`verein_id`)
     - `league` (`'Super League'` oder `'Challenge League'`)
     - `season` (`'2025/26'`)
     - `league_rank` (`INTEGER`) und `points` (`INTEGER`) aus der Tabellen-Seite.
-- [ ] **3.3 Detail-Kader & Ausbildungsstatus parsen (`players`)**
+- [x] **3.3 Detail-Kader & Ausbildungsstatus parsen (`players`)**
   - **Kader-Detail-URL pro Klub:**
     `https://www.transfermarkt.ch/<slug>/kader/verein/<verein_id>/saison_id/2025/plus/1`
     *(Wichtig: `/plus/1` liefert die erweiterte Tabelle inklusive Geburtsdatum/Alter, Nationalität, aktuellem Verein/Vorverein, Vertragsende und Marktwert!)*
@@ -246,7 +246,7 @@ Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super 
     - `total_market_value_eur = round(sum(mv for mv in market_values if mv is not None), 2)`
     - `academy_share_pct = round(100.0 * sum(is_academy) / len(players), 2)`
     - `avg_age = round(mean(ages), 2)`
-- [ ] **3.4 Stadionort & deterministisches BFS-Mapping (`bfs_id`)**
+- [x] **3.4 Stadionort & deterministisches BFS-Mapping (`bfs_id`)**
   - Stadion-Anschrift/PLZ/Ort von der Vereins-Stadionseite (`/<slug>/stadion/verein/<verein_id>`) oder über ein gepflegtes, verifiziertes Override-Mapping auflösen.
   - **Pflicht-Mapping `CLUB_BFS_OVERRIDES` für bekannte Spezialfälle in `src/scrape_tm.py` hinterlegen:**
     - `'FC Vaduz'`: `{"stadium_city": "Vaduz", "postal_code": "9490", "bfs_id": None}` *(Liechtenstein → bewusst `NULL`!)*
@@ -260,7 +260,7 @@ Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super 
     - `'FC Stade Nyonnais'`: `{"stadium_city": "Nyon", "postal_code": "1260", "bfs_id": 5724}`
     - `'FC Rapperswil-Jona'`: `{"stadium_city": "Rapperswil-Jona", "postal_code": "8640", "bfs_id": 3340}`
     - Alle übrigen Schweizer Klubs über exakten Match auf `municipalities.municipality_name` / `postal_code` auflösen und vor dem DB-Insert prüfen, dass die gefundene `bfs_id` tatsächlich in `municipalities` existiert!
-- [ ] **3.5 Idempotenter Datenbank-Upsert**
+- [x] **3.5 Idempotenter Datenbank-Upsert**
   - Innerhalb einer Transaktion (`with engine.begin() as conn:`):
     1. `INSERT INTO clubs (...) VALUES (...) ON CONFLICT (club_name) DO UPDATE SET ... RETURNING club_id;`
     2. `DELETE FROM players WHERE club_id = :club_id;`
