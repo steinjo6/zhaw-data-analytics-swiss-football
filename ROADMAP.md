@@ -41,7 +41,7 @@ Das Projekt untersucht den Zusammenhang zwischen **regionaler Wirtschaftskraft &
 | Env-Vorlage | [.env.example](./.env.example) | ✅ Abgeschlossen | `DATABASE_URL`-Platzhalterzeile eingetragen |
 | AI-Protokoll | [docs/AI_USAGE.md](./docs/AI_USAGE.md) | ✅ Angelegt (laufend) | Initial-Setup (`main` mit Gemini Argon) & Roadmap-Review dokumentiert |
 | BFS-Gemeinde-Loader | [src/load_bfs.py](./src/load_bfs.py) | ✅ Abgeschlossen | Alle 2'110 Gemeinden inkl. PLZ, WGS84-Koordinaten, Jugendanteil, Medianeinkommen, Steuerkraft-Index & Sprachregionen geladen |
-| Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | 🔄 In Arbeit | Tasks 3.1–3.2 (HTTP-Client/Cache & Liga-Tabellen für alle 22 Klubs) abgeschlossen; 3.3–3.5 offen |
+| Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | 🔄 In Arbeit | Tasks 3.1–3.3 (HTTP-Client/Cache, 22 Klubs & 816 Spieler inkl. Nachwuchsstatus) abgeschlossen; 3.4–3.5 offen |
 | Notebook 1: Integration & EDA | [notebooks/01_integration_eda.ipynb](./notebooks/01_integration_eda.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Notebook 2: Statistik & Clustering | [notebooks/02_statistics_clustering.ipynb](./notebooks/02_statistics_clustering.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Notebook 3: Modeling | [notebooks/03_modeling.ipynb](./notebooks/03_modeling.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
@@ -223,7 +223,7 @@ Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super 
     - `league` (`'Super League'` oder `'Challenge League'`)
     - `season` (`'2025/26'`)
     - `league_rank` (`INTEGER`) und `points` (`INTEGER`) aus der Tabellen-Seite.
-- [ ] **3.3 Detail-Kader & Ausbildungsstatus parsen (`players`)**
+- [x] **3.3 Detail-Kader & Ausbildungsstatus parsen (`players`)**
   - **Kader-Detail-URL pro Klub:**
     `https://www.transfermarkt.ch/<slug>/kader/verein/<verein_id>/saison_id/2025/plus/1`
     *(Wichtig: `/plus/1` liefert die erweiterte Tabelle inklusive Geburtsdatum/Alter, Nationalität, aktuellem Verein/Vorverein, Vertragsende und Marktwert!)*
