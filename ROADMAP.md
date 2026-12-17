@@ -43,7 +43,7 @@ Das Projekt untersucht den Zusammenhang zwischen **regionaler Wirtschaftskraft &
 | BFS-Gemeinde-Loader | [src/load_bfs.py](./src/load_bfs.py) | ✅ Abgeschlossen | Alle 2'110 Gemeinden inkl. PLZ, WGS84-Koordinaten, Jugendanteil, Medianeinkommen, Steuerkraft-Index & Sprachregionen geladen |
 | Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | ✅ Abgeschlossen | Tasks 3.1–3.5 abgeschlossen: 22 Klubs (12 SL, 10 CL) & 816 Spieler idempotent in Neon PostgreSQL geladen |
 | Notebook 1: Integration & EDA | [notebooks/01_integration_eda.ipynb](./notebooks/01_integration_eda.ipynb) | ✅ Abgeschlossen | SQL-Joins/Aggregation, Join-Verlustbilanz, Feature Engineering, EDA & Schweizer Karten-Visualisierung ausgeführt |
-| Notebook 2: Statistik & Clustering | [notebooks/02_statistics_clustering.ipynb](./notebooks/02_statistics_clustering.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
+| Notebook 2: Statistik & Clustering | [notebooks/02_statistics_clustering.ipynb](./notebooks/02_statistics_clustering.ipynb) | ✅ Abgeschlossen | Shapiro-Wilk, Chi², ANOVA/Kruskal-Wallis + Tukey-HSD, Pearson/Spearman, Mann-Whitney-U & k-Means (PCA-Biplot) ausgeführt |
 | Notebook 3: Modeling | [notebooks/03_modeling.ipynb](./notebooks/03_modeling.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Moodle-Export & Präsentation | `data/export/` & Folien | ⬜ Offen | Konzeptpräsentation (ab Woche 10) & Endabgabe (PDF + Video + ZIP) |
 
@@ -314,9 +314,9 @@ Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super 
     - Zusätzlich statischen Fallback-Plot (`matplotlib` mit Schweizer Koordinatennetz / Kantonskürzeln) rendern, damit die Karte auch im statischen PDF/GitHub-Preview sichtbar bleibt!
 
 #### 4.2 [notebooks/02_statistics_clustering.ipynb](./notebooks/02_statistics_clustering.ipynb) – Hypothesentests & k-Means Clustering
-- [ ] **Block A – Methodisches Setup & Normalverteilungsprüfung:**
+- [x] **Block A – Methodisches Setup & Normalverteilungsprüfung:**
   - Signifikanzniveau $\alpha = 0.05$ festlegen; Shapiro-Wilk-Test (`scipy.stats.shapiro`) auf Schlüsselvariablen durchführen, um parametrische vs. nicht-parametrische Tests sauber zu begründen.
-- [ ] **Block B – Statistische Tests (Bonus-Kriterium B4 – JEDER Test zwingend mit Teststatistik & exaktem `p-value`!):**
+- [x] **Block B – Statistische Tests (Bonus-Kriterium B4 – JEDER Test zwingend mit Teststatistik & exaktem `p-value`!):**
   1. **Chi-Quadrat-Unabhängigkeitstest (`scipy.stats.chi2_contingency`):**
      - *Test 1a:* Hängt `is_academy_product` (`True`/`False`) von der Liga (`Super League` vs. `Challenge League`) ab? ($H_0$, $H_1$, Kontingenztabelle, erwartete Häufigkeiten $\ge 5$ prüfen, $\chi^2$, `df`, **`p-value`**, Cramérs $V$).
      - *Test 1b:* Hängt `is_academy_product` von der `language_region` (`German`, `French`, `Italian`) ab? ($\chi^2$, `df`, **`p-value`**).
@@ -331,7 +331,7 @@ Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super 
   4. **Zwei-Gruppen-Vergleich (`scipy.stats.mannwhitneyu` & `ttest_ind`):**
      - `academy_share_pct` und `avg_age` zwischen Super League und Challenge League (inkl. `p-value`).
   - Alle Testergebnisse am Ende in einer übersichtlichen **Summary-Tabelle** (`Hypothese | Test | Statistik | p-Wert | H0 verworfen? | Inhaltliche Deutung`) zusammenfassen!
-- [ ] **Block C – k-Means Clustering auf Klub-Ebene (Bonus-Kriterium B5!):**
+- [x] **Block C – k-Means Clustering auf Klub-Ebene (Bonus-Kriterium B5!):**
   - Datensatz: Alle Klubs mit vollständigen Gemeindedaten ($n = 21$; Umgang mit FC Vaduz explizit erklären).
   - Features (standardisiert mit `StandardScaler`): z. B. `log(total_market_value_eur)`, `academy_share_pct`, `avg_age`, `log(population)`, `median_income_chf` (bzw. `tax_strength_index`), `youth_share_pct`.
   - Optimale Clusterzahl $k \in \{2, 3, 4, 5, 6\}$ mittels **Elbow-Methode (Inertia)** und **Silhouette-Score** bestimmen und grafisch nebeneinander plotten.
