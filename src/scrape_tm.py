@@ -9,9 +9,11 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 import requests
 from requests.adapters import HTTPAdapter
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
 from urllib3.util.retry import Retry
 
-from src.db import BASE_DIR
+from src.db import BASE_DIR, get_engine
 
 TARGET_SEASON_ID = "2025"
 SEASON_LABEL = "2025/26"
@@ -61,6 +63,32 @@ CLUB_YOUTH_ALIASES: dict[str, tuple[str, ...]] = {
     "FC Lausanne-Sport": ("team vaud",),
     "FC St. Gallen 1879": ("fco st. gallen",),
 }
+
+CLUB_BFS_OVERRIDES: dict[str, dict[str, str | int | None]] = {
+    "FC Vaduz": {"stadium_city": "Vaduz", "postal_code": "9490", "bfs_id": None},
+    "Servette FC": {"stadium_city": "Lancy", "postal_code": "1212", "bfs_id": 6628},
+    "Étoile Carouge FC": {"stadium_city": "Carouge", "postal_code": "1227", "bfs_id": 6608},
+    "Etoile Carouge FC": {"stadium_city": "Carouge", "postal_code": "1227", "bfs_id": 6608},
+    "BSC Young Boys": {"stadium_city": "Bern", "postal_code": "3014", "bfs_id": 351},
+    "Grasshopper Club Zürich": {"stadium_city": "Zürich", "postal_code": "8048", "bfs_id": 261},
+    "FC Zürich": {"stadium_city": "Zürich", "postal_code": "8048", "bfs_id": 261},
+    "FC Lausanne-Sport": {"stadium_city": "Lausanne", "postal_code": "1018", "bfs_id": 5586},
+    "FC Stade-Lausanne-Ouchy": {"stadium_city": "Lausanne", "postal_code": "1018", "bfs_id": 5586},
+    "Yverdon Sport FC": {
+        "stadium_city": "Yverdon-les-Bains",
+        "postal_code": "1400",
+        "bfs_id": 5938,
+    },
+    "Neuchâtel Xamax FCS": {"stadium_city": "Neuchâtel", "postal_code": "2000", "bfs_id": 6458},
+    "FC Stade Nyonnais": {"stadium_city": "Nyon", "postal_code": "1260", "bfs_id": 5724},
+    "FC Rapperswil-Jona": {
+        "stadium_city": "Rapperswil-Jona",
+        "postal_code": "8640",
+        "bfs_id": 3340,
+    },
+}
+
+POSTAL_CITY_RE = re.compile(r"^(\d{4})\s+(.+)$")
 
 
 def create_tm_session() -> requests.Session:
@@ -582,8 +610,175 @@ def fetch_club_squad(
     return players
 
 
+def parse_stadium_location(html: str) -> tuple[str | None, str | None]:
+    """Extrahiert `(stadium_city, postal_code)` aus der `Anschrift:`-Sektion der Stadionseite."""
+    soup = BeautifulSoup(html, "lxml")
+    address_lines: list[str] = []
+    in_address = False
+
+    for tr in soup.select("table.profilheader tr"):
+        th = tr.select_one("th")
+        td = tr.select_one("td")
+        if td is None:
+            continue
+        th_text = th.get_text(" ", strip=True) if th else ""
+        td_text = re.sub(r"\s+", " ", td.get_text(" ", strip=True)).strip()
+
+        if th_text.startswith("Anschrift"):
+            in_address = True
+            if td_text:
+                address_lines.append(td_text)
+            continue
+
+        if in_address:
+            if th_text:
+                break
+            if td_text:
+                address_lines.append(td_text)
+
+    for line in reversed(address_lines):
+        match = POSTAL_CITY_RE.match(line)
+        if match:
+            postal_code, city = match.groups()
+            return city.strip(), postal_code.strip()
+
+    return None, None
+
+
+def load_municipality_lookup(engine: Engine) -> dict:
+    """Lädt alle Gemeinden aus PostgreSQL für schnelles, validiertes BFS-Matching."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT bfs_id, municipality_name, postal_code "
+                "FROM public.municipalities;"
+            )
+        ).mappings().all()
+
+    valid_bfs_ids: set[int] = set()
+    by_exact_name: dict[str, list[dict]] = {}
+    by_base_name: dict[str, list[dict]] = {}
+    by_postal_code: dict[str, list[dict]] = {}
+
+    for row in rows:
+        entry = {
+            "bfs_id": int(row["bfs_id"]),
+            "municipality_name": str(row["municipality_name"]),
+            "postal_code": str(row["postal_code"]) if row["postal_code"] else None,
+        }
+        valid_bfs_ids.add(entry["bfs_id"])
+
+        exact_key = entry["municipality_name"].strip().lower()
+        by_exact_name.setdefault(exact_key, []).append(entry)
+
+        base_name = re.sub(r"\s*\([A-Z]{2}\)$", "", entry["municipality_name"]).strip().lower()
+        by_base_name.setdefault(base_name, []).append(entry)
+
+        if entry["postal_code"]:
+            by_postal_code.setdefault(entry["postal_code"], []).append(entry)
+
+    return {
+        "valid_bfs_ids": valid_bfs_ids,
+        "by_exact_name": by_exact_name,
+        "by_base_name": by_base_name,
+        "by_postal_code": by_postal_code,
+    }
+
+
+def match_municipality_bfs_id(
+    stadium_city: str | None,
+    postal_code: str | None,
+    municipality_lookup: dict,
+) -> int | None:
+    """Löst `(stadium_city, postal_code)` deterministisch auf eine `bfs_id` auf."""
+    def _pick_candidate(candidates: list[dict]) -> int | None:
+        if not candidates:
+            return None
+        if len(candidates) == 1:
+            return candidates[0]["bfs_id"]
+        if postal_code:
+            for c in candidates:
+                if c["postal_code"] == postal_code:
+                    return c["bfs_id"]
+            for c in candidates:
+                if c["postal_code"] and c["postal_code"][:2] == postal_code[:2]:
+                    return c["bfs_id"]
+        return candidates[0]["bfs_id"]
+
+    if stadium_city:
+        exact_hit = _pick_candidate(
+            municipality_lookup["by_exact_name"].get(stadium_city.strip().lower(), [])
+        )
+        if exact_hit is not None:
+            return exact_hit
+
+        base_hit = _pick_candidate(
+            municipality_lookup["by_base_name"].get(stadium_city.strip().lower(), [])
+        )
+        if base_hit is not None:
+            return base_hit
+
+    if postal_code:
+        plz_hit = _pick_candidate(municipality_lookup["by_postal_code"].get(postal_code.strip(), []))
+        if plz_hit is not None:
+            return plz_hit
+
+    return None
+
+
+def resolve_club_location(
+    club: dict,
+    municipality_lookup: dict,
+    session: requests.Session | None = None,
+    refresh: bool = False,
+    cache_dir: Path = CACHE_DIR,
+) -> dict[str, str | int | None]:
+    """Ermittelt `stadium_city`, `postal_code` und validierte `bfs_id` für einen Klub."""
+    club_name = club["club_name"]
+    valid_ids: set[int] = municipality_lookup["valid_bfs_ids"]
+
+    if club_name in CLUB_BFS_OVERRIDES:
+        override = CLUB_BFS_OVERRIDES[club_name]
+        bfs_id = override["bfs_id"]
+        if bfs_id is not None and bfs_id not in valid_ids:
+            raise ValueError(
+                f"Override-bfs_id={bfs_id} für {club_name} existiert nicht in municipalities."
+            )
+        location = {
+            "stadium_city": override["stadium_city"],
+            "postal_code": override["postal_code"],
+            "bfs_id": bfs_id,
+        }
+        club.update(location)
+        return location
+
+    active_session = session or create_tm_session()
+    stadion_url = (
+        f"https://www.transfermarkt.ch/{club['slug']}/stadion/verein/{club['verein_id']}"
+    )
+    stadion_html = fetch_html(
+        stadion_url, session=active_session, refresh=refresh, cache_dir=cache_dir
+    )
+    stadium_city, postal_code = parse_stadium_location(stadion_html)
+    bfs_id = match_municipality_bfs_id(stadium_city, postal_code, municipality_lookup)
+
+    if not stadium_city or bfs_id is None or bfs_id not in valid_ids:
+        raise ValueError(
+            f"Konnte {club_name} (city={stadium_city!r}, plz={postal_code!r}) "
+            f"nicht eindeutig einer Gemeinde in municipalities zuordnen."
+        )
+
+    location = {
+        "stadium_city": stadium_city,
+        "postal_code": postal_code,
+        "bfs_id": bfs_id,
+    }
+    club.update(location)
+    return location
+
+
 def run_parser_self_tests() -> None:
-    """Unit-Selbsttests für Marktwert-, Datums-, Positions- und Nachwuchs-Parser."""
+    """Unit-Selbsttests für Marktwert-, Datums-, Positions-, Nachwuchs- und BFS-Parser."""
     assert parse_market_value_eur("1,50 Mio. €") == 1_500_000.0
     assert parse_market_value_eur("1.50 Mio. €") == 1_500_000.0
     assert parse_market_value_eur("450 Tsd. €") == 450_000.0
@@ -611,6 +806,40 @@ def run_parser_self_tests() -> None:
     assert is_own_youth_club("FC St. Gallen 1879 U21", "FC Vaduz") is False
     assert is_own_youth_club("Borussia Dortmund", "FC Basel 1893") is False
 
+    sample_stadion_html = """
+    <table class="profilheader">
+      <tr><th>Anschrift:</th><td>Lidl Arena</td></tr>
+      <tr><th></th><td>Feldstrasse 40</td></tr>
+      <tr><th></th><td>9500&nbsp;Wil</td></tr>
+      <tr><th></th><td>Schweiz</td></tr>
+      <tr><th>Tel:</th><td>+41 71 787 19 00</td></tr>
+    </table>
+    """
+    assert parse_stadium_location(sample_stadion_html) == ("Wil", "9500")
+
+    mock_lookup = {
+        "valid_bfs_ids": {3427, 3426, 71, 6628, 6608},
+        "by_exact_name": {
+            "wil (sg)": [{"bfs_id": 3427, "municipality_name": "Wil (SG)", "postal_code": "9500"}],
+            "wil (zh)": [{"bfs_id": 71, "municipality_name": "Wil (ZH)", "postal_code": "8196"}],
+            "zuzwil (sg)": [{"bfs_id": 3426, "municipality_name": "Zuzwil (SG)", "postal_code": "9500"}],
+        },
+        "by_base_name": {
+            "wil": [
+                {"bfs_id": 3427, "municipality_name": "Wil (SG)", "postal_code": "9500"},
+                {"bfs_id": 71, "municipality_name": "Wil (ZH)", "postal_code": "8196"},
+            ]
+        },
+        "by_postal_code": {
+            "9500": [{"bfs_id": 3426, "municipality_name": "Zuzwil (SG)", "postal_code": "9500"}],
+        },
+    }
+    assert match_municipality_bfs_id("Wil", "9500", mock_lookup) == 3427
+    vaduz = {"club_name": "FC Vaduz", "slug": "fc-vaduz", "verein_id": 163}
+    assert resolve_club_location(vaduz, mock_lookup)["bfs_id"] is None
+    servette = {"club_name": "Servette FC", "slug": "servette-fc", "verein_id": 61}
+    assert resolve_club_location(servette, mock_lookup)["bfs_id"] == 6628
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -636,22 +865,35 @@ def main() -> None:
         print("Parser-Selbsttests erfolgreich bestanden.")
         return
 
+    engine = get_engine()
+    municipality_lookup = load_municipality_lookup(engine)
     session = create_tm_session()
     clubs = fetch_all_clubs(session=session, refresh=args.refresh)
     total_players = 0
 
     for club in clubs:
+        resolve_club_location(
+            club,
+            municipality_lookup=municipality_lookup,
+            session=session,
+            refresh=args.refresh,
+        )
         players = fetch_club_squad(club, session=session, refresh=args.refresh)
         total_players += len(players)
         mv_mio = (club["total_market_value_eur"] or 0.0) / 1_000_000.0
         print(
             f"  - [{club['league']}] #{club['league_rank']:>2} "
-            f"{club['club_name']:25s} | Kader={len(players):2d} | "
-            f"MW={mv_mio:6.2f} Mio € | Academy={club['academy_share_pct']:5.1f}% | "
-            f"ØAlter={club['avg_age']}"
+            f"{club['club_name']:25s} | {club['stadium_city']:17s} "
+            f"({club['postal_code']}, bfs_id={str(club['bfs_id']):>4}) | "
+            f"Kader={len(players):2d} | MW={mv_mio:6.2f} Mio € | "
+            f"Academy={club['academy_share_pct']:5.1f}%"
         )
 
-    print(f"Gesamt: {len(clubs)} Klubs, {total_players} Spieler geparst.")
+    null_bfs = [c["club_name"] for c in clubs if c["bfs_id"] is None]
+    print(
+        f"Gesamt: {len(clubs)} Klubs, {total_players} Spieler geparst | "
+        f"bfs_id IS NULL: {len(null_bfs)} ({null_bfs})"
+    )
 
 
 if __name__ == "__main__":
