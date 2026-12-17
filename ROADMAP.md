@@ -41,7 +41,7 @@ Das Projekt untersucht den Zusammenhang zwischen **regionaler Wirtschaftskraft &
 | Env-Vorlage | [.env.example](./.env.example) | ✅ Abgeschlossen | `DATABASE_URL`-Platzhalterzeile eingetragen |
 | AI-Protokoll | [docs/AI_USAGE.md](./docs/AI_USAGE.md) | ✅ Angelegt (laufend) | Initial-Setup (`main` mit Gemini Argon) & Roadmap-Review dokumentiert |
 | BFS-Gemeinde-Loader | [src/load_bfs.py](./src/load_bfs.py) | ✅ Abgeschlossen | Alle 2'110 Gemeinden inkl. PLZ, WGS84-Koordinaten, Jugendanteil, Medianeinkommen, Steuerkraft-Index & Sprachregionen geladen |
-| Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | ⬜ Offen | Datei existiert, aktuell leer (0 Zeilen) |
+| Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | 🔄 In Arbeit | Task 3.1 (HTTP-Client & HTML-Cache) abgeschlossen; 3.2–3.5 offen |
 | Notebook 1: Integration & EDA | [notebooks/01_integration_eda.ipynb](./notebooks/01_integration_eda.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Notebook 2: Statistik & Clustering | [notebooks/02_statistics_clustering.ipynb](./notebooks/02_statistics_clustering.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Notebook 3: Modeling | [notebooks/03_modeling.ipynb](./notebooks/03_modeling.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
@@ -207,7 +207,7 @@ Aktuell setzt [src/load_bfs.py](./src/load_bfs.py) folgende 6 Spalten auf `None`
 
 Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super League** (`C1`) und **Challenge League** (`CH2`) für die Saison `2025/26` (bzw. per Konstante `TARGET_SEASON_ID = "2025"` / `SEASON_LABEL = "2025/26"` konfigurierbar).
 
-- [ ] **3.1 Robuster HTTP-Client mit lokalem HTML-Cache**
+- [x] **3.1 Robuster HTTP-Client mit lokalem HTML-Cache**
   - `requests.Session` mit realistischem Desktop-Header (`User-Agent`, `Accept-Language: de-CH,de;q=0.9`), `timeout=20`, `urllib3.util.retry.Retry` (3 Retries mit Backoff bei `429, 500, 502, 503, 504`).
   - Lokaler Dateicache in `data/raw/tm_cache/<hash_or_slug>.html`:
     - Wenn Cache-Datei existiert und `--refresh` nicht gesetzt ist → aus lokalem Cache lesen (schont Transfermarkt-Server und beschleunigt Debugging massiv!).
