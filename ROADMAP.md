@@ -44,7 +44,7 @@ Das Projekt untersucht den Zusammenhang zwischen **regionaler Wirtschaftskraft &
 | Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | ✅ Abgeschlossen | Tasks 3.1–3.5 abgeschlossen: 22 Klubs (12 SL, 10 CL) & 816 Spieler idempotent in Neon PostgreSQL geladen |
 | Notebook 1: Integration & EDA | [notebooks/01_integration_eda.ipynb](./notebooks/01_integration_eda.ipynb) | ✅ Abgeschlossen | SQL-Joins/Aggregation, Join-Verlustbilanz, Feature Engineering, EDA & Schweizer Karten-Visualisierung ausgeführt |
 | Notebook 2: Statistik & Clustering | [notebooks/02_statistics_clustering.ipynb](./notebooks/02_statistics_clustering.ipynb) | ✅ Abgeschlossen | Shapiro-Wilk, Chi², ANOVA/Kruskal-Wallis + Tukey-HSD, Pearson/Spearman, Mann-Whitney-U & k-Means (PCA-Biplot) ausgeführt |
-| Notebook 3: Modeling | [notebooks/03_modeling.ipynb](./notebooks/03_modeling.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
+| Notebook 3: Modeling | [notebooks/03_modeling.ipynb](./notebooks/03_modeling.ipynb) | ✅ Abgeschlossen | Regression (`log1p(market_value_eur)`) & Klassifikation (`is_academy_product`) inkl. Ablationsstudie, GroupKFold & Gruppen-Residuen ausgeführt |
 | Moodle-Export & Präsentation | `data/export/` & Folien | ⬜ Offen | Konzeptpräsentation (ab Woche 10) & Endabgabe (PDF + Video + ZIP) |
 
 ---
@@ -341,9 +341,9 @@ Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super 
     - Tabelle der Cluster-Mittelwerte in Originalskala + sprechende Cluster-Namen (z. B. *Cluster 1: Finanzstarke Grossstadt-Spitzenklubs*, *Cluster 2: Regionale Ausbildungs-Klubs*, etc.).
 
 #### 4.3 [notebooks/03_modeling.ipynb](./notebooks/03_modeling.ipynb) – Regression & Klassifikation (mit Quellen- & Gruppenvergleich)
-- [ ] **Block A – Forschungsdesign jenseits von Standard-Prediction (Pflichtkriterium Minimum 5!):**
+- [x] **Block A – Forschungsdesign jenseits von Standard-Prediction (Pflichtkriterium Minimum 5!):**
   - Expliziter Modellvergleich **ohne vs. mit BFS-Gemeindedaten** (Ablationsstudie zu FF3) sowie Vergleich der Modellgüte/Residuen zwischen **Super League vs. Challenge League** und **Sprachregionen**.
-- [ ] **Block B – Teil 1: Regression – Spielermarktwert vorhersagen (`log1p(market_value_eur)`)**
+- [x] **Block B – Teil 1: Regression – Spielermarktwert vorhersagen (`log1p(market_value_eur)`)**
   - Zielvariable: `y = np.log1p(market_value_eur)` (nur Spieler mit bekanntem Marktwert, $n \approx 550+$).
   - Preprocessing über `sklearn.compose.ColumnTransformer` + `Pipeline` (`StandardScaler` für Numerik, `OneHotEncoder(drop='first', handle_unknown='ignore')` für Kategorik, `SimpleImputer` innerhalb der Pipeline – kein Data Leakage!).
   - **Drei Feature-Sets & Modellfamilien systematisch vergleichen (80/20 Train-Test-Split `random_state=42` + 5-Fold Cross-Validation):**
@@ -355,14 +355,14 @@ Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super 
     - Vergleichstabelle mit **`R²`**, **`RMSE`**, **`MAE`** (auf Log-Skala sowie rücktransformiert in EUR).
     - Predicted-vs.-Actual-Plot, Residuenplot und Gruppen-Auswertung der Residuen nach `language_region` und `league` (welche Klubs/Regionen über- oder unterperformen ihren erwarteten Marktwert?).
     - Feature-Importance- / Koeffizienten-Plot mit klarer fachlicher Interpretation.
-- [ ] **Block C – Teil 2: Klassifikation – Nachwuchsstatus (`is_academy_product`) vorhersagen**
+- [x] **Block C – Teil 2: Klassifikation – Nachwuchsstatus (`is_academy_product`) vorhersagen**
   - Zielvariable: `is_academy_product` (`0`/`1`) auf Spieler-Ebene (Klassenverteilung zuerst ausgeben!).
   - Modelle: `DummyClassifier(strategy="most_frequent")`, `LogisticRegression(class_weight="balanced", max_iter=1000)` und `RandomForestClassifier(class_weight="balanced", random_state=42)` mit `StratifiedKFold(n_splits=5)`.
   - Wieder Vergleich *nur Spieler/Klub-Features* vs. *inkl. regionale Demografie (`youth_share_pct`, `population`, `language_region`, `median_income_chf`)*.
   - **Pflicht-Metriken & Plots (Minimum 6 & 7):**
     - **`Accuracy`**, **`Precision`**, **`Recall`**, **`F1-Score`**, **`ROC-AUC`**.
     - Confusion Matrix (`ConfusionMatrixDisplay`), ROC-Kurve (`RocCurveDisplay`) und Interpretation der Odds Ratios (`exp(coef_)` der logistischen Regression).
-- [ ] **Block D – Gesamtfazit & Limitationen:**
+- [x] **Block D – Gesamtfazit & Limitationen:**
   - Beantwortung von FF1–FF3, Diskussion von Querschnittsdaten (1 Saison), kleiner Klubanzahl ($n = 22$), Pendlereinzugsgebieten rund um Grossstädte und möglichen Erweiterungen (Mehr-Saison-Panel).
 
 **Akzeptanztest Phase 4:**
