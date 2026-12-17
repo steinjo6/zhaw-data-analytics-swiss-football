@@ -42,7 +42,7 @@ Das Projekt untersucht den Zusammenhang zwischen **regionaler Wirtschaftskraft &
 | AI-Protokoll | [docs/AI_USAGE.md](./docs/AI_USAGE.md) | ✅ Angelegt (laufend) | Initial-Setup (`main` mit Gemini Argon) & Roadmap-Review dokumentiert |
 | BFS-Gemeinde-Loader | [src/load_bfs.py](./src/load_bfs.py) | ✅ Abgeschlossen | Alle 2'110 Gemeinden inkl. PLZ, WGS84-Koordinaten, Jugendanteil, Medianeinkommen, Steuerkraft-Index & Sprachregionen geladen |
 | Transfermarkt-Scraper | [src/scrape_tm.py](./src/scrape_tm.py) | ✅ Abgeschlossen | Tasks 3.1–3.5 abgeschlossen: 22 Klubs (12 SL, 10 CL) & 816 Spieler idempotent in Neon PostgreSQL geladen |
-| Notebook 1: Integration & EDA | [notebooks/01_integration_eda.ipynb](./notebooks/01_integration_eda.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
+| Notebook 1: Integration & EDA | [notebooks/01_integration_eda.ipynb](./notebooks/01_integration_eda.ipynb) | ✅ Abgeschlossen | SQL-Joins/Aggregation, Join-Verlustbilanz, Feature Engineering, EDA & Schweizer Karten-Visualisierung ausgeführt |
 | Notebook 2: Statistik & Clustering | [notebooks/02_statistics_clustering.ipynb](./notebooks/02_statistics_clustering.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Notebook 3: Modeling | [notebooks/03_modeling.ipynb](./notebooks/03_modeling.ipynb) | ⬜ Offen | Datei existiert, noch ohne Zellen |
 | Moodle-Export & Präsentation | `data/export/` & Folien | ⬜ Offen | Konzeptpräsentation (ab Woche 10) & Endabgabe (PDF + Video + ZIP) |
@@ -281,33 +281,33 @@ Ziel: Vollständiges, höfliches und reproduzierbares Web-Scraping für **Super 
 > - Alle Achsen sind beschriftet (inkl. Einheiten wie `EUR`, `CHF`, `%`), Titel sind aussagekräftig, Farbschemata einheitlich.
 
 #### 4.1 [notebooks/01_integration_eda.ipynb](./notebooks/01_integration_eda.ipynb) – SQL-Integration, Datenqualität, EDA & Geokarte
-- [ ] **Block A – SQL Joins & SQL Aggregationen (Bonus-Kriterium B2!):**
+- [x] **Block A – SQL Joins & SQL Aggregationen (Bonus-Kriterium B2!):**
   - Mindestens **zwei echte SQL-Abfragen mit `JOIN` und `GROUP BY` direkt in PostgreSQL** ausführen und deren SQL-Code sichtbar in Zellen zeigen:
     1. Klub-Gemeinde-Join (`SELECT c.*, m.municipality_name, m.canton, m.language_region, m.population, m.area_km2, m.youth_share_pct, m.median_income_chf, m.tax_strength_index, m.latitude, m.longitude FROM clubs c LEFT JOIN municipalities m ON c.bfs_id = m.bfs_id`).
     2. Aggregierte SQL-Auswertung über alle 3 Tabellen (`JOIN clubs`, `JOIN municipalities`, `GROUP BY c.league, m.language_region` mit `COUNT(p.player_id)`, `AVG(p.market_value_eur)`, `SUM(CASE WHEN p.is_academy_product THEN 1 ELSE 0 END)`).
-- [ ] **Block B – Dokumentation der Datenintegration & Join-Verlustbilanz (Pflichtkriterium Minimum 2!):**
+- [x] **Block B – Dokumentation der Datenintegration & Join-Verlustbilanz (Pflichtkriterium Minimum 2!):**
   - Übersichtstabelle ausgeben und im Markdown kommentieren:
     - Anzahl Gemeinden in `municipalities` vs. gematchte Fussball-Gemeinden.
     - Anzahl Klubs vor Join (`22`), nach `INNER JOIN` (`21`), verlorene Klubs bei `INNER JOIN` (`1`: **FC Vaduz**, Liechtenstein – Begründung dokumentieren!).
     - Dokumentierte Namens-/Standort-Inkonsistenzen und wie sie gelöst wurden (z. B. *Servette FC → Lancy*, zweisprachige Gemeinden wie *Biel/Bienne*, *Sion*, *Fribourg*).
     - Missing-Values-Report pro Spalte in `clubs`, `players` und gematchten `municipalities`.
-- [ ] **Block C – Feature Engineering (in Pandas für Folgeanalysen):**
+- [x] **Block C – Feature Engineering (in Pandas für Folgeanalysen):**
   - `log_market_value = np.log1p(market_value_eur)`
   - `pop_density = population / area_km2`
   - `market_value_per_capita = total_market_value_eur / population`
   - `position_group` (`Torwart`, `Abwehr`, `Mittelfeld`, `Sturm`)
   - `contract_remaining_months` (Differenz `contract_until` zum Stichtag der Saison)
-- [ ] **Block D – Nicht-grafische EDA (Pflichtkriterium Minimum 4!):**
+- [x] **Block D – Nicht-grafische EDA (Pflichtkriterium Minimum 4!):**
   - Deskriptive Statistik-Tabellen (`count`, `mean`, `std`, `min`, `25%`, `50%`, `75%`, `max`, `skewness`) für Spieler- und Klub-Ebene.
   - Gruppierte Kennzahlentabellen nach `league` (`Super League` vs. `Challenge League`) und nach `language_region` (`German`, `French`, `Italian`).
   - Kontingenz-/Kreuztabelle (`pd.crosstab` mit Zeilen-%): `position_group` $\times$ `is_academy_product` sowie `league` $\times$ `language_region`.
-- [ ] **Block E – Grafische EDA (Pflichtkriterium Minimum 4!):**
+- [x] **Block E – Grafische EDA (Pflichtkriterium Minimum 4!):**
   1. Verteilung der Spielermarktwerte: Rohskala vs. `log10`/`log1p`-Skala (Histogramm + KDE) – begründet die Log-Transformation fürs Modeling!
   2. Boxplot/Violinplot: `academy_share_pct` und `market_value_eur` nach `league` und `language_region`.
   3. Regressions-Scatterplot: `tax_strength_index` (bzw. `median_income_chf` / `log(population)`) vs. `log(total_market_value_eur)` und `points`, beschriftet mit Klubnamen.
   4. Alter vs. Marktwert-Kurve (`age` vs. `log_market_value`, getrennt nach `is_academy_product`).
   5. Korrelations-Heatmap (Spearman) aller numerischen Klub- und Gemeindevariablen.
-- [ ] **Block F – Geografische Karten-Visualisierung (Bonus-Kriterium B3!):**
+- [x] **Block F – Geografische Karten-Visualisierung (Bonus-Kriterium B3!):**
   - Schweizer Karte mit `plotly.express.scatter_map` (OpenStreetMap-Stil, kein API-Key nötig!) oder `folium`:
     - Koordinaten aus `municipalities.latitude` / `longitude` (optional FC Vaduz separat markiert).
     - Punktgrösse = `total_market_value_eur`, Punktfarbe = `league` (oder `academy_share_pct`), Hover-Infos = Klubname, Gemeinde, Einwohner, Steuerkraft/Medianeinkommen, Academy-Anteil.
